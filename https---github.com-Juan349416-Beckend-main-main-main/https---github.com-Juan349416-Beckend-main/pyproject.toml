@@ -1,0 +1,22 @@
+[tool.poetry]
+name = "siscom-backend"
+version = "1.0.0"
+description = "SisCom - Sistema Comercial (estudo de caso IFG Jatai, Programacao II) - API FastAPI"
+authors = ["Juan"]
+readme = "README.md"
+package-mode = false
+
+[tool.poetry.dependencies]
+python = "^3.11"
+fastapi = ">=0.110"
+uvicorn = { extras = ["standard"], version = ">=0.29" }
+sqlalchemy = ">=2.0"
+pydantic = ">=2.0"
+python-multipart = ">=0.0.9"
+
+[tool.poetry.group.dev.dependencies]
+httpx = ">=0.27"
+
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"
