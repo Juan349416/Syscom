@@ -12,7 +12,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.config import Configuracao  # noqa: E402
 
 config = Configuracao()
-config.database_url = "sqlite:///" + os.path.join(tempfile.mkdtemp(), "teste.db")
+# Por padrao roda num SQLite temporario. Para rodar contra PostgreSQL:
+#   TEST_DATABASE_URL=postgresql+psycopg2://user:senha@localhost/banco_de_teste pytest
+config.database_url = os.getenv("TEST_DATABASE_URL") or (
+    "sqlite:///" + os.path.join(tempfile.mkdtemp(), "teste.db"))
 
 from fastapi.testclient import TestClient  # noqa: E402
 from app.main import criar_app  # noqa: E402

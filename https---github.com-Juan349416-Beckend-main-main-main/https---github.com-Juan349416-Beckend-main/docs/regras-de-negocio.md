@@ -107,7 +107,7 @@ requisição HTTP
 app/database.py (get_db)  ◄──usa──  <dominio>/repository.py
       │
       ▼
-   SQLite (SisCom_comercial_prog2_seuNome.db)
+   PostgreSQL (SisCom_comercial_prog2_seuNome)
 ```
 
 ## Mapeamento dos requisitos do PDF

@@ -10,7 +10,8 @@ tabela (Data Mapper). As entidades continuam sem saber que um banco
 existe; e este arquivo que sabe.
 
 Nome do banco segue o padrao pedido no enunciado (RNF-T003):
-"SisCom"
+"SisCom_comercial_prog2_seuNome" - troque "seuNome" pelo seu nome na
+variavel DATABASE_URL do .env (ver .env.example).
 """
 
 from sqlalchemy import (
@@ -18,6 +19,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import registry, relationship, sessionmaker
 
+from app.config import Configuracao
 from app.auth.models import Usuario
 from app.categorias.models import Categoria
 from app.clientes.models import Cliente
@@ -32,11 +34,16 @@ from app.vendas.models import ItemVenda, Venda
 # ---------------------------------------------------------------------------
 # 1) Engine e sessao
 # ---------------------------------------------------------------------------
-DATABASE_URL = "sqlite:///./SisCom.db"
+# A URL vem do Singleton Configuracao (app/config.py), que le DATABASE_URL do
+# .env/ambiente. Assim todos os modulos enxergam o MESMO banco.
+DATABASE_URL = Configuracao().database_url
+
+_args_conexao = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False},  # necessario so para SQLite
+    connect_args=_args_conexao,  # check_same_thread so' existe no SQLite
+    pool_pre_ping=True,          # descarta conexoes mortas do pool (PostgreSQL)
     future=True,
 )
 
@@ -225,8 +232,15 @@ def _mapear_entidades() -> None:
     )
 
 
+_entidades_mapeadas = False
+
+
 def iniciar_banco() -> None:
-    """Chamada uma unica vez, na subida da aplicacao (ver app/main.py):
-    mapeia as entidades e cria as tabelas que ainda nao existirem."""
-    _mapear_entidades()
+    """Chamada na subida da aplicacao (ver app/main.py): mapeia as entidades
+    e cria as tabelas que ainda nao existirem. E' idempotente: chamar de novo
+    (ex.: criar_app() em teste) nao mapeia as classes duas vezes."""
+    global _entidades_mapeadas
+    if not _entidades_mapeadas:
+        _mapear_entidades()
+        _entidades_mapeadas = True
     metadata.create_all(engine)

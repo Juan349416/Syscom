@@ -13,6 +13,7 @@ recusar uma operação.
 ## 1. Instalação e execução
 
 ```bash
+cp .env.example .env   # ajuste DATABASE_URL (usuario/senha/host/banco)
 poetry install
 poetry run uvicorn app.main:app --reload
 ```
@@ -23,8 +24,9 @@ poetry run uvicorn app.main:app --reload
 ### O que acontece na primeira execução
 
 1. As tabelas são criadas automaticamente (`iniciar_banco()` em `app/database.py`).
-2. O banco SQLite é criado no diretório onde o comando foi rodado, com o
-   nome definido em `DATABASE_URL`.
+2. O sistema conecta no PostgreSQL indicado em `DATABASE_URL` (arquivo `.env`;
+   veja `.env.example`). O **banco** precisa existir antes — as tabelas o
+   sistema cria sozinho. Ex.: `createdb SisCom_comercial_prog2_seuNome`.
 3. Se **não existir nenhum usuário**, o sistema cria o administrador padrão:
 
    | login   | senha      | perfil |
@@ -32,7 +34,7 @@ poetry run uvicorn app.main:app --reload
    | `admin` | `admin123` | ADMIN  |
 
 > **Antes de entregar o trabalho:** troque `seuNome` no nome do banco
-> (em `.env` e em `app/database.py`) pelo seu nome — o padrão exigido é
+> (na `DATABASE_URL` do `.env`) pelo seu nome — o padrão exigido é
 > `SisCom_comercial_prog2_seuNome`.
 
 Cada requisição é registrada no arquivo **`siscom.log`** (e também no

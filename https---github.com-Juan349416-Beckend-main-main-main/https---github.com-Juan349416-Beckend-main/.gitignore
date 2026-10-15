@@ -7,3 +7,4 @@ siscom.log
 .pytest_cache/
 .idea/
 .vscode/
+.env

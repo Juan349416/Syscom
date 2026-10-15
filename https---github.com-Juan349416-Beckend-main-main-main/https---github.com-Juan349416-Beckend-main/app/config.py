@@ -10,6 +10,27 @@ classe: `Configuracao()` chamado em dez lugares devolve o mesmo objeto.
 """
 from __future__ import annotations
 
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()  # le o arquivo .env (se existir) antes de qualquer Configuracao()
+
+# Banco padrao: PostgreSQL local. Sobrescreva com a variavel DATABASE_URL
+# (no .env ou no ambiente) -- e' o UNICO lugar onde a URL do banco e' definida.
+URL_PADRAO = "postgresql+psycopg2://postgres:postgres@localhost:5432/SisCom"
+
+
+def normalizar_url(url: str) -> str:
+    """Aceita as formas comuns (postgres://, postgresql://) e devolve uma URL
+    que o SQLAlchemy 2 entende, usando o driver psycopg2."""
+    url = url.strip()
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg2://" + url[len("postgresql://"):]
+    return url
+
 
 class Configuracao:
     _instancia: "Configuracao | None" = None
@@ -23,7 +44,7 @@ class Configuracao:
         return cls._instancia
 
     def _inicializar(self) -> None:
-        self.database_url: str = "sqlite:///./siscom.db"
+        self.database_url: str = normalizar_url(os.getenv("DATABASE_URL") or URL_PADRAO)
         self.titulo: str = "SisCom - Sistema Comercial"
         self.versao: str = "2.0.0"
         self.arquivo_de_log: str = "siscom.log"

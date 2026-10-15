@@ -39,7 +39,10 @@ router = APIRouter(prefix="/produtos", tags=["Produtos"])
 @router.post("", response_model=schemas.ProdutoSaida, status_code=status.HTTP_201_CREATED)
 def criar(entrada: schemas.ProdutoEntrada, servico: ProdutoService = Depends(get_produto_service),
           _usuario: Usuario = Depends(get_usuario_logado)):
-    return servico.criar(Produto(**entrada.model_dump()))
+    try:
+        return servico.criar(Produto(**entrada.model_dump()))
+    except NaoEncontradoError as erro:  # RF005: categoria inexistente
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(erro))
 
 
 @router.get("", response_model=list[schemas.ProdutoSaida])

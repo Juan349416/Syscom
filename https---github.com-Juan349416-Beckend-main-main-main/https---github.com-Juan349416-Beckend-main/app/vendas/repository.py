@@ -17,7 +17,7 @@ from typing import List, Optional
 
 from sqlalchemy import func, select
 
-from app.nucleo.repository_base import RepositorioBase
+from app.nucleo.repository_base import RepositorioBase, intervalo_do_mes
 from app.clientes.models import Cliente
 from app.vendas.models import Venda
 
@@ -42,10 +42,11 @@ class VendaRepositorio(RepositorioBase):
 
     def contar_vendas_do_mes_por_cpf(self, cpf: str, ano_mes: str) -> int:
         """RNF-P004: quantas vendas esse CPF ja fez no mes (formato "AAAA-MM")."""
+        inicio, fim = intervalo_do_mes(ano_mes)
         stmt = (
             select(func.count(Venda.id))
             .select_from(Venda)
             .join(Cliente, Cliente.id == Venda.cliente_id)
-            .where(Cliente.cpf == cpf, func.strftime("%Y-%m", Venda.data_venda) == ano_mes)
+            .where(Cliente.cpf == cpf, Venda.data_venda >= inicio, Venda.data_venda < fim)
         )
         return self.db.execute(stmt).scalar_one()

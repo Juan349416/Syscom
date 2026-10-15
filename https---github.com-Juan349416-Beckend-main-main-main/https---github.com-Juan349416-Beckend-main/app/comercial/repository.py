@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.comercial import models
+from app.nucleo.repository_base import intervalo_do_mes
 
 T = TypeVar("T")
 
@@ -68,13 +69,15 @@ class ClienteRepositorio(RepositorioBase[models.Cliente]):
         """RNF-P004: quantas vendas esse CPF ja fez no mes ("AAAA-MM")."""
         from app.database import venda_table  # import tardio: evita ciclo
 
+        inicio, fim = intervalo_do_mes(ano_mes)
         resultado = self.sessao.execute(
             select(func.count(venda_table.c.id))
             .select_from(venda_table)
             .join(models.Cliente, models.Cliente.id == venda_table.c.cliente_id)
             .where(
                 models.Cliente.cpf == cpf,
-                func.strftime("%Y-%m", venda_table.c.data_venda) == ano_mes,
+                venda_table.c.data_venda >= inicio,
+                venda_table.c.data_venda < fim,
             )
         )
         return resultado.scalar_one()

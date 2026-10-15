@@ -2,7 +2,7 @@
 
 O controller NAO tem regra de negocio: ele traduz HTTP <-> Service. Repare
 que ele nao importa repositorio, builder, estrategia nem corrente de
-validacao -- fala so' com a Facade (os Services).
+validacao -- fala so' com a `ComercialFacade` (app/comercial/fachada.py).
 
 `_crud_router` e' um FACTORY METHOD de rotas: monta os quatro endpoints dos
 cadastros simples uma vez e reusa seis vezes (RF001-RF004).
@@ -17,8 +17,7 @@ from pydantic import BaseModel
 from app.comercial import repository as repo
 from app.comercial import schemas
 from app.comercial.dependencias import (
-    exigir_admin, fabricar_cadastro_service, get_auth_service, get_compra_service,
-    get_financeiro_service, get_relatorio_service, get_usuario_logado, get_venda_service,
+    exigir_admin, fabricar_cadastro_service, get_fachada, get_usuario_logado,
 )
 from app.comercial.erros import (
     CredenciaisInvalidasError, EstoqueInsuficienteError, LimiteVendasCpfError,
@@ -27,10 +26,8 @@ from app.comercial.erros import (
 from app.comercial.models import (
     Categoria, Cliente, FormaPagamento, Fornecedor, ItemCompra, ItemVenda, Produto, TipoConta, Usuario,
 )
-from app.comercial.service import (
-    AuthService, CadastroService, CompraService, FinanceiroService, ProdutoCadastroService,
-    RelatorioService, VendaService,
-)
+from app.comercial.fachada import ComercialFacade
+from app.comercial.service import CadastroService, ProdutoCadastroService
 
 router = APIRouter()
 
@@ -43,9 +40,9 @@ router_auth = APIRouter(prefix="/auth", tags=["Autenticacao"])
 
 @router_auth.post("/login", response_model=schemas.TokenSaida)
 def login(form: OAuth2PasswordRequestForm = Depends(),
-          servico: AuthService = Depends(get_auth_service)):
+          fachada: ComercialFacade = Depends(get_fachada)):
     try:
-        return schemas.TokenSaida(access_token=servico.login(form.username, form.password))
+        return schemas.TokenSaida(access_token=fachada.login(form.username, form.password))
     except CredenciaisInvalidasError as erro:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(erro),
                             headers={"WWW-Authenticate": "Bearer"})
@@ -54,10 +51,10 @@ def login(form: OAuth2PasswordRequestForm = Depends(),
 @router_auth.post("/usuarios", response_model=schemas.UsuarioSaida,
                   status_code=status.HTTP_201_CREATED)
 def cadastrar_usuario(entrada: schemas.UsuarioEntrada,
-                      servico: AuthService = Depends(get_auth_service),
+                      fachada: ComercialFacade = Depends(get_fachada),
                       _admin: Usuario = Depends(exigir_admin)):
     try:
-        return servico.cadastrar_usuario(entrada.nome, entrada.login, entrada.senha, entrada.perfil)
+        return fachada.cadastrar_usuario(entrada.nome, entrada.login, entrada.senha, entrada.perfil)
     except RegraDeNegocioError as erro:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(erro))
 
@@ -131,11 +128,11 @@ router_compras = APIRouter(prefix="/compras", tags=["Compras"])
 
 @router_compras.post("", response_model=schemas.CompraSaida, status_code=status.HTTP_201_CREATED)
 def registrar_compra(entrada: schemas.CompraEntrada,
-                     servico: CompraService = Depends(get_compra_service),
+                     fachada: ComercialFacade = Depends(get_fachada),
                      _usuario: Usuario = Depends(get_usuario_logado)):
     itens = [ItemCompra(**item.model_dump()) for item in entrada.itens]
     try:
-        return servico.registrar_compra(entrada.fornecedor_id, itens,
+        return fachada.registrar_compra(entrada.fornecedor_id, itens,
                                         entrada.forma_pagamento_id, entrada.data_compra)
     except NaoEncontradoError as erro:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(erro))
@@ -151,11 +148,11 @@ router_vendas = APIRouter(prefix="/vendas", tags=["Vendas"])
 
 @router_vendas.post("", response_model=schemas.VendaSaida, status_code=status.HTTP_201_CREATED)
 def registrar_venda(entrada: schemas.VendaEntrada,
-                    servico: VendaService = Depends(get_venda_service),
+                    fachada: ComercialFacade = Depends(get_fachada),
                     _usuario: Usuario = Depends(get_usuario_logado)):
     itens = [ItemVenda(**item.model_dump()) for item in entrada.itens]
     try:
-        return servico.registrar_venda(entrada.cliente_id, itens,
+        return fachada.registrar_venda(entrada.cliente_id, itens,
                                        entrada.forma_pagamento_id, entrada.data_venda)
     except NaoEncontradoError as erro:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(erro))
@@ -171,10 +168,10 @@ router_financeiro = APIRouter(prefix="/financeiro", tags=["Financeiro"])
 
 @router_financeiro.post("/parcelas/{id_parcela}/baixa", response_model=schemas.ParcelaSaida)
 def dar_baixa(id_parcela: int, entrada: schemas.BaixaEntrada,
-              servico: FinanceiroService = Depends(get_financeiro_service),
+              fachada: ComercialFacade = Depends(get_fachada),
               _usuario: Usuario = Depends(get_usuario_logado)):
     try:
-        return servico.dar_baixa_em_parcela(id_parcela, entrada.data_pagamento)
+        return fachada.dar_baixa_em_parcela(id_parcela, entrada.data_pagamento)
     except NaoEncontradoError as erro:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(erro))
     except RegraDeNegocioError as erro:
@@ -187,10 +184,10 @@ def relatorio_contas(
     data_fim: Optional[date] = Query(default=None),
     pagar_ou_receber: Optional[int] = Query(default=None, ge=0, le=1,
                                             description="0=a pagar, 1=a receber"),
-    servico: FinanceiroService = Depends(get_financeiro_service),
+    fachada: ComercialFacade = Depends(get_fachada),
     _usuario: Usuario = Depends(get_usuario_logado),
 ):
-    return servico.relatorio_contas(data_inicio, data_fim, pagar_ou_receber)
+    return fachada.relatorio_contas(data_inicio, data_fim, pagar_ou_receber)
 
 
 # ---------------------------------------------------------------------------
@@ -204,10 +201,10 @@ def relatorio_vendas(
     data_inicio: Optional[date] = Query(default=None),
     data_fim: Optional[date] = Query(default=None),
     cliente_id: Optional[int] = Query(default=None),
-    servico: RelatorioService = Depends(get_relatorio_service),
+    fachada: ComercialFacade = Depends(get_fachada),
     _usuario: Usuario = Depends(get_usuario_logado),
 ):
-    return servico.relatorio_vendas(data_inicio, data_fim, cliente_id)
+    return fachada.relatorio_vendas(data_inicio, data_fim, cliente_id)
 
 
 @router_relatorios.get("/compras", response_model=List[schemas.CompraSaida])
@@ -215,10 +212,10 @@ def relatorio_compras(
     data_inicio: Optional[date] = Query(default=None),
     data_fim: Optional[date] = Query(default=None),
     fornecedor_id: Optional[int] = Query(default=None),
-    servico: RelatorioService = Depends(get_relatorio_service),
+    fachada: ComercialFacade = Depends(get_fachada),
     _usuario: Usuario = Depends(get_usuario_logado),
 ):
-    return servico.relatorio_compras(data_inicio, data_fim, fornecedor_id)
+    return fachada.relatorio_compras(data_inicio, data_fim, fornecedor_id)
 
 
 for sub_router in (

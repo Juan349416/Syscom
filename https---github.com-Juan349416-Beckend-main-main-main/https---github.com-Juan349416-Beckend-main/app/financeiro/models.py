@@ -64,12 +64,16 @@ class Financeiro:
             forma_pagamento_id=forma_pagamento.id, compra_id=compra_id, venda_id=venda_id,
         )
         vencimentos = forma_pagamento.gerar_datas_vencimento(data_conta)
-        valor_parcela = round(valor_total / len(vencimentos), 2)
-        financeiro.parcelas = [
-            FinanceiroParcela(
+        quantidade = len(vencimentos)
+        valor_parcela = round(valor_total / quantidade, 2)
+        # A ultima parcela absorve a diferenca de arredondamento, para que a
+        # soma das parcelas feche exatamente com o total (200/3 -> 66.67+66.67+66.66).
+        valor_ultima = round(valor_total - valor_parcela * (quantidade - 1), 2)
+        financeiro.parcelas = []
+        for numero, vencimento in enumerate(vencimentos, start=1):
+            valor = valor_ultima if numero == quantidade else valor_parcela
+            financeiro.parcelas.append(FinanceiroParcela(
                 n_parcela=numero, data_vencimento=vencimento,
-                valor_original=valor_parcela, valor_final=valor_parcela,
-            )
-            for numero, vencimento in enumerate(vencimentos, start=1)
-        ]
+                valor_original=valor, valor_final=valor,
+            ))
         return financeiro

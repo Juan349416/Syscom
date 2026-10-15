@@ -1,82 +1,86 @@
-# SisCom App (Flutter)
+# SisCom — Sistema Comercial (backend FastAPI)
 
-App cliente para o backend **SisCom** (FastAPI). Consome a API por
-HTTP/JSON — não duplica nenhuma regra de negócio, só chama os
-endpoints que já existem em `app/*/controller.py` do backend.
+Estudo de caso do IFG Câmpus Jataí (Programação II), agora reorganizado com
+**padrões de projeto**. A lista completa, com o antes/depois de cada um, está em
+[`docs/padroes-de-projeto.md`](docs/padroes-de-projeto.md).
 
 ## Como rodar
 
-1. Suba o backend primeiro:
+```bash
+poetry install
+poetry run uvicorn app.main:app --reload
+```
 
-   ```bash
-   poetry install
-   poetry run uvicorn app.main:app --reload
-   ```
+Abra **http://127.0.0.1:8000/docs**. Login inicial (criado sozinho na primeira
+execução): `admin` / `admin123`. Clique em **Authorize** para usar as rotas
+protegidas.
 
-2. Ajuste `lib/core/config.dart` com o endereço onde o backend está
-   rodando (o comentário no arquivo explica cada caso — emulador
-   Android, simulador iOS, celular físico etc.).
+Testes:
 
-3. No projeto Flutter:
-
-   ```bash
-   flutter pub get
-   flutter run
-   ```
-
-4. Login padrão (criado sozinho pelo backend na primeira execução):
-   `admin` / `admin123`.
+```bash
+poetry run python testes/test_padroes.py   # regras de negócio, sem banco
+poetry run python testes/test_fluxo.py     # fluxo completo da API
+```
 
 ## Estrutura
 
 ```
-lib/
-├── main.dart                    # tema + decide login/home (_PortaoDeAcesso)
-├── core/
-│   ├── config.dart               # URL base da API
-│   └── api/
-│       ├── api_client.dart       # get/post/postForm/delete + token (SharedPreferences)
-│       └── api_exception.dart
-├── features/
-│   ├── auth/
-│   │   ├── auth_service.dart     # chama /auth/login e /auth/eu
-│   │   └── auth_provider.dart    # estado global de sessão (ChangeNotifier)
-│   └── produtos/                 # domínio-modelo — implementado por completo
-│       ├── produto.dart          # espelha app/produtos/schemas.py
-│       ├── produto_service.dart  # espelha app/produtos/controller.py
-│       ├── produtos_list_screen.dart
-│       └── produto_form_screen.dart
-└── screens/
-    ├── login_screen.dart
-    └── home_screen.dart          # NavigationDrawer com os 10 domínios do backend
+app/
+├── config.py          # Singleton: configuração única da aplicação
+├── database.py        # Singleton (engine) + Data Mapper (entidade <-> tabela)
+├── unit_of_work.py    # Unit of Work: a transação como context manager
+├── eventos.py         # Observer: publicador + assinantes (log, estoque baixo)
+├── main.py            # Application Factory: monta e sobe a aplicação
+└── comercial/
+    ├── models.py        # Domain Model — classes puras, sem banco e sem HTTP
+    ├── erros.py         # as recusas do domínio (sem código HTTP dentro)
+    ├── estrategias.py   # Strategy — parcelamento e hash de senha
+    ├── builders.py      # Builder — monta Financeiro + parcelas
+    ├── validacoes.py    # Chain of Responsibility — as regras da venda
+    ├── repository.py    # Repository + Template Method
+    ├── fabricas.py      # Abstract Factory / Factory Method
+    ├── service.py       # Service Layer / Facade + Template Method
+    ├── schemas.py       # DTO (Pydantic) — contrato da API
+    ├── dependencias.py  # injeção de dependências (Depends)
+    └── controller.py    # as rotas
 ```
 
-## Como adicionar os outros domínios
+Fluxo de uma requisição:
 
-O backend tem 10 domínios (`auth` já está pronto; faltam
-`categorias`, `fornecedores`, `clientes`, `formas_pagamento`,
-`tipos_conta`, `compras`, `vendas`, `financeiro`, `relatorios`).
-`produtos/` é o modelo a copiar para cada um:
+```
+HTTP → controller → Service (Facade)
+                      ├── Chain of Responsibility  (valida)
+                      ├── Builder + Strategy       (monta o financeiro)
+                      ├── Fábrica → Repository     (lê/grava)
+                      ├── Unit of Work             (commit ou rollback)
+                      └── Observer                 (anuncia o que aconteceu)
+```
 
-1. Crie `lib/features/<dominio>/<entidade>.dart` — o modelo, espelhando
-   o `schemas.py` daquele domínio no backend.
-2. Crie `<entidade>_service.dart` — um método por rota do
-   `controller.py` correspondente.
-3. Crie as telas (`_list_screen.dart`, `_form_screen.dart`) copiando
-   o padrão de `produtos/`.
-4. Em `lib/screens/home_screen.dart`, troque o `builder: null` do
-   item correspondente pelo `builder: (_) => Sua NovaListScreen()`.
+## Mapeamento dos requisitos
 
-Domínios com relacionamento (ex.: compras/vendas com itens de
-produto, financeiro com parcelas) vão precisar de telas um pouco mais
-ricas que o CRUD simples de Produtos — mas o cliente HTTP
-(`ApiClient`) e o padrão de tela (FutureBuilder + serviço) continuam
-os mesmos.
+| Requisito | Onde está |
+|---|---|
+| RF001–RF004 (cadastros) | `controller._crud_router` + `CadastroService` (Template Method) |
+| RF005 (produto exige categoria) | `ProdutoCadastroService.validar_antes_de_criar` |
+| RF006/RF007 (venda/compra com vários produtos) | `Venda.itens` / `Compra.itens` + `relationship` em `database.py` |
+| RF008 (produto × fornecedor N:N) | `produto_fornecedor_table` + `relationship` em `database.py` |
+| RF009/RF010 (gerar conta a pagar/receber) | `FinanceiroBuilder` chamado por `CompraService`/`VendaService` |
+| RF011 (dar baixa) | `FinanceiroService.dar_baixa_em_parcela` → `POST /financeiro/parcelas/{id}/baixa` |
+| RF012/RF013 (relatórios com filtro) | `RelatorioService` → `GET /relatorios/vendas`, `/relatorios/compras` |
+| RF014 (relatório de contas) | `FinanceiroService.relatorio_contas` → `GET /financeiro/contas` |
+| RF015 / RNF-S001 (usuário e acesso) | `AuthService` + `Depends(get_usuario_logado)` / `exigir_admin` |
+| RF016 (só uma camada toca o banco) | apenas `repository.py` e `database.py` usam SQLAlchemy |
+| RNF-P001–P007 (estoque, CPF, valores) | regras dentro de `Produto`; orquestração nos Services; corrente em `validacoes.py` |
+| RNF-P009–P011 (parcelas por forma de pagamento) | `estrategias.py` + `builders.py` |
+| RNF-S002 (log por operação) | middleware em `main.py` + `AssinanteDeLog` (Observer) → `siscom.log` |
+| RNF-T004 (camadas) | a árvore acima |
 
-## Observação
+## Diferenças em relação à versão Java
 
-O endpoint de Produtos no backend ainda não tem rota de edição (só
-criar/listar/buscar/excluir) — por isso o app também não tem tela de
-editar produto. Se adicionar um `PUT /produtos/{id}` no backend, é só
-adicionar `atualizar()` no `ProdutoService` e um botão de editar na
-lista.
+SQLAlchemy 2.0 no lugar do Hibernate, Poetry no lugar do Maven, `logging` no lugar
+do Log4j2. O RNF-P008 (JasperReports) sai como JSON estruturado pela API — gerar o
+PDF fica com quem consome, ou com uma lib como `reportlab` mais adiante.
+
+O token de autenticação é simples, guardado em memória (`GerenciadorDeTokens`).
+Trocar por JWT assinado não muda a interface do `AuthService` — é exatamente por
+isso que ele está isolado atrás de uma classe.

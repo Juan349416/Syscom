@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.categorias.models import Categoria
 from app.nucleo.erros import NaoEncontradoError
 from app.produtos.models import Produto
 from app.produtos.repository import ProdutoRepositorio
@@ -17,6 +18,11 @@ class ProdutoService:
         self.repositorio = repositorio
 
     def criar(self, entidade: Produto) -> Produto:
+        # RF005: produto so' existe com categoria valida. Checar aqui (e nao
+        # confiar na FK do banco) devolve 404 limpo em qualquer SGBD -- o
+        # PostgreSQL imporia a FK com um erro 500; o SQLite nem a impoe.
+        if self.db.get(Categoria, entidade.categoria_id) is None:
+            raise NaoEncontradoError(f"Categoria id={entidade.categoria_id} nao encontrada.")
         self.repositorio.adicionar(entidade)
         self.db.commit()
         return entidade

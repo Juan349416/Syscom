@@ -12,12 +12,25 @@ excluir de graca - sem precisar repetir esse SQLAlchemy em cada pasta.
 
 from __future__ import annotations
 
-from typing import Generic, List, Optional, Type, TypeVar
+from datetime import date
+from typing import Generic, List, Optional, Tuple, Type, TypeVar
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 T = TypeVar("T")
+
+
+def intervalo_do_mes(ano_mes: str) -> Tuple[date, date]:
+    """"AAAA-MM" -> (primeiro dia do mes, primeiro dia do mes seguinte).
+
+    Filtrar por `data >= inicio AND data < fim` funciona igual em SQLite e
+    PostgreSQL (e ainda aproveita indice), ao contrario de `strftime`, que so'
+    existe no SQLite."""
+    ano, mes = (int(parte) for parte in ano_mes.split("-"))
+    inicio = date(ano, mes, 1)
+    fim = date(ano + 1, 1, 1) if mes == 12 else date(ano, mes + 1, 1)
+    return inicio, fim
 
 
 class RepositorioBase(Generic[T]):
