@@ -10,7 +10,7 @@ tabela (Data Mapper). As entidades continuam sem saber que um banco
 existe; e este arquivo que sabe.
 
 Nome do banco segue o padrao pedido no enunciado (RNF-T003):
-"SisCom_comercial_prog2_seuNome" - troque "seuNome" pelo seu nome.
+"SisCom"
 """
 
 from sqlalchemy import (
@@ -32,7 +32,7 @@ from app.vendas.models import ItemVenda, Venda
 # ---------------------------------------------------------------------------
 # 1) Engine e sessao
 # ---------------------------------------------------------------------------
-DATABASE_URL = "sqlite:///./SisCom_comercial_prog2_seuNome.db"
+DATABASE_URL = "sqlite:///./SisCom.db"
 
 engine = create_engine(
     DATABASE_URL,
