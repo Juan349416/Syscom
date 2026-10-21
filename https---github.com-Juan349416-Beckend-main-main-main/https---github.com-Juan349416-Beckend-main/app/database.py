@@ -10,7 +10,7 @@ tabela (Data Mapper). As entidades continuam sem saber que um banco
 existe; e este arquivo que sabe.
 
 Nome do banco segue o padrao pedido no enunciado (RNF-T003):
-"SisCom_comercial_prog2_seuNome" - troque "seuNome" pelo seu nome na
+"SisCom" - troque "seuNome" pelo seu nome na
 variavel DATABASE_URL do .env (ver .env.example).
 """
 
