@@ -4,7 +4,7 @@ Estudo de caso do IFG Câmpus Jataí (Programação II), agora reorganizado com
 **padrões de projeto**. A lista completa, com o antes/depois de cada um, está em
 [`docs/padroes-de-projeto.md`](docs/padroes-de-projeto.md).
 
-## Como rodar
+## Como Rodar
 
 ```bash
 poetry install
