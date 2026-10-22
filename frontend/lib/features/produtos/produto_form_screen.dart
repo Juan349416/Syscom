@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_exception.dart';
+import '../../core/crud/cadastro_service.dart';
+import '../cadastros/cadastros.dart';
 import 'produto.dart';
 import 'produto_service.dart';
 
@@ -16,16 +18,35 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
   final _service = ProdutoService();
 
   final _nomeCtrl = TextEditingController();
-  final _categoriaIdCtrl = TextEditingController();
+  final _categoriasService = CadastroService(cadastroCategorias);
+  List<Map<String, dynamic>>? _categorias;
+  String? _erroCategorias;
+  int? _categoriaId;
   final _qtdeCtrl = TextEditingController(text: '0');
 
   bool _salvando = false;
   String? _erro;
 
   @override
+  void initState() {
+    super.initState();
+    _carregarCategorias();
+  }
+
+  Future<void> _carregarCategorias() async {
+    try {
+      final lista = await _categoriasService.listar();
+      if (mounted) setState(() => _categorias = lista);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _erroCategorias = 'Não foi possível carregar as categorias: $e');
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _nomeCtrl.dispose();
-    _categoriaIdCtrl.dispose();
     _qtdeCtrl.dispose();
     super.dispose();
   }
@@ -39,7 +60,7 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
     try {
       final produto = Produto(
         nome: _nomeCtrl.text.trim(),
-        categoriaId: int.parse(_categoriaIdCtrl.text),
+        categoriaId: _categoriaId!,
         qtdeEstoque: int.parse(_qtdeCtrl.text),
       );
       await _service.criar(produto);
@@ -70,18 +91,29 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
                     (v == null || v.trim().isEmpty) ? 'Informe o nome' : null,
               ),
               const SizedBox(height: 12),
-              TextFormField(
-                controller: _categoriaIdCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'ID da categoria',
-                  helperText:
-                      'Enquanto a tela de Categorias não existe, informe o id numérico',
+              if (_erroCategorias != null)
+                Text(_erroCategorias!,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error))
+              else if (_categorias == null)
+                const LinearProgressIndicator()
+              else if (_categorias!.isEmpty)
+                const Text(
+                  'Nenhuma categoria cadastrada. Cadastre uma em "Categorias" antes de criar produtos.',
+                )
+              else
+                DropdownButtonFormField<int>(
+                  initialValue: _categoriaId,
+                  decoration: const InputDecoration(labelText: 'Categoria'),
+                  items: [
+                    for (final c in _categorias!)
+                      DropdownMenuItem<int>(
+                        value: c['id'] as int,
+                        child: Text(c['nome'].toString()),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _categoriaId = v),
+                  validator: (v) => v == null ? 'Selecione uma categoria' : null,
                 ),
-                keyboardType: TextInputType.number,
-                validator: (v) => (int.tryParse(v ?? '') == null)
-                    ? 'Informe um número válido'
-                    : null,
-              ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _qtdeCtrl,

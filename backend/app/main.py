@@ -15,6 +15,7 @@ import logging
 import time
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import iniciar_banco, SessionLocal
 from app.auth.controller import router as router_auth
@@ -53,6 +54,18 @@ def criar_app() -> FastAPI:
             "relatorios) tem seu proprio models/schemas/repository/service/controller."
         ),
         version="1.0.0",
+    )
+
+    # CORS: o Flutter Web roda no navegador (origem http://localhost:<porta
+    # aleatoria>) e chama a API em outra origem (:8000). Sem isto o navegador
+    # bloqueia o preflight OPTIONS e o app mostra "Failed to fetch".
+    # Em desenvolvimento liberamos qualquer porta de localhost/127.0.0.1.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
 
     @app.middleware("http")

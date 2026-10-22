@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/crud/cadastro_config.dart';
+import '../core/crud/cadastro_list_screen.dart';
 import '../features/auth/auth_provider.dart';
+import '../features/cadastros/cadastros.dart';
 import '../features/produtos/produtos_list_screen.dart';
 
 /// Cada item representa um domínio do backend (app/<dominio>/ na API).
@@ -15,13 +18,21 @@ class _ItemMenu {
   const _ItemMenu(this.titulo, this.icone, this.builder);
 }
 
+/// Cria o item de menu de um cadastro simples. A `key` faz o Flutter
+/// recriar a tela (e recarregar a lista) ao trocar de um cadastro para outro.
+_ItemMenu _cadastro(CadastroConfig config) => _ItemMenu(
+      config.titulo,
+      config.icone,
+      (_) => CadastroListScreen(key: ValueKey(config.caminho), config: config),
+    );
+
 final _itensMenu = <_ItemMenu>[
   _ItemMenu('Produtos', Icons.inventory_2_outlined, (_) => const ProdutosListScreen()),
-  const _ItemMenu('Categorias', Icons.category_outlined, null),
-  const _ItemMenu('Fornecedores', Icons.local_shipping_outlined, null),
-  const _ItemMenu('Clientes', Icons.people_outline, null),
-  const _ItemMenu('Formas de pagamento', Icons.payments_outlined, null),
-  const _ItemMenu('Tipos de conta', Icons.account_balance_outlined, null),
+  _cadastro(cadastroCategorias),
+  _cadastro(cadastroFornecedores),
+  _cadastro(cadastroClientes),
+  _cadastro(cadastroFormasPagamento),
+  _cadastro(cadastroTiposConta),
   const _ItemMenu('Compras', Icons.shopping_cart_outlined, null),
   const _ItemMenu('Vendas', Icons.point_of_sale_outlined, null),
   const _ItemMenu('Financeiro', Icons.receipt_long_outlined, null),

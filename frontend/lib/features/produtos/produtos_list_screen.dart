@@ -65,7 +65,6 @@ class _ProdutosListScreenState extends State<ProdutosListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Produtos')),
       floatingActionButton: FloatingActionButton(
         onPressed: _abrirFormulario,
         child: const Icon(Icons.add),
