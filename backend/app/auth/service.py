@@ -15,7 +15,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.nucleo.erros import CredenciaisInvalidasError
+from app.nucleo.erros import CredenciaisInvalidasError, LoginJaCadastradoError
 from app.auth.models import Usuario
 from app.auth.repository import UsuarioRepositorio
 
@@ -42,10 +42,15 @@ class AuthService:
             self.db.commit()
 
     def cadastrar_usuario(self, nome: str, login: str, senha: str, perfil: str) -> Usuario:
+        if self.usuarios.buscar_por_login(login) is not None:
+            raise LoginJaCadastradoError(f"Ja existe um usuario com o login '{login}'.")
         usuario = Usuario(nome=nome, login=login, senha_hash=gerar_hash_senha(senha), perfil=perfil)
         self.usuarios.adicionar(usuario)
         self.db.commit()
         return usuario
+
+    def listar_usuarios(self) -> list[Usuario]:
+        return self.usuarios.listar_todos()
 
     def login(self, login: str, senha: str) -> str:
         usuario = self.usuarios.buscar_por_login(login)

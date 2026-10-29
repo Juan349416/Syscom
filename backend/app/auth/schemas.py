@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class TokenSaida(BaseModel):
@@ -17,3 +17,10 @@ class UsuarioSaida(BaseModel):
     nome: str
     login: str
     perfil: str
+
+
+class UsuarioEntrada(BaseModel):
+    nome: str = Field(min_length=2, max_length=80)
+    login: str = Field(min_length=3, max_length=40)
+    senha: str = Field(min_length=6, max_length=72)
+    perfil: str = Field(default="FUNCIONARIO", pattern="^(ADMIN|FUNCIONARIO)$")

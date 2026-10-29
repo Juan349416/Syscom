@@ -30,3 +30,8 @@ class LimiteVendasCpfError(SisComError):
 
 class CredenciaisInvalidasError(SisComError):
     """RF015 / RNF-S001: login ou senha incorretos, ou token invalido/expirado."""
+
+
+class LoginJaCadastradoError(SisComError):
+    """RF015: ja existe um usuario com este login."""
+

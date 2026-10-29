@@ -15,7 +15,7 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.nucleo.erros import CredenciaisInvalidasError
+from app.nucleo.erros import CredenciaisInvalidasError, LoginJaCadastradoError
 from app.auth import schemas
 from app.auth.models import Usuario
 from app.auth.repository import UsuarioRepositorio
@@ -53,6 +53,15 @@ def get_usuario_logado(token: str = Depends(oauth2_scheme)) -> Usuario:
     return usuario
 
 
+def get_admin_logado(usuario: Usuario = Depends(get_usuario_logado)) -> Usuario:
+    """Igual a get_usuario_logado, mas so' deixa passar o perfil ADMIN (403 para os demais).
+    A checagem fica no servidor de proposito: esconder o botao no app nao protege a rota."""
+    if usuario.perfil != "ADMIN":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Apenas administradores podem gerenciar usuarios.")
+    return usuario
+
+
 router = APIRouter(prefix="/auth", tags=["Autenticacao"])
 
 
@@ -68,3 +77,19 @@ def login(form: OAuth2PasswordRequestForm = Depends(), auth_service: AuthService
 @router.get("/eu", response_model=schemas.UsuarioSaida)
 def quem_sou_eu(usuario: Usuario = Depends(get_usuario_logado)):
     return usuario
+
+
+@router.get("/usuarios", response_model=list[schemas.UsuarioSaida])
+def listar_usuarios(auth_service: AuthService = Depends(get_auth_service),
+                    _admin: Usuario = Depends(get_admin_logado)):
+    return auth_service.listar_usuarios()
+
+
+@router.post("/usuarios", response_model=schemas.UsuarioSaida, status_code=status.HTTP_201_CREATED)
+def cadastrar_usuario(entrada: schemas.UsuarioEntrada, auth_service: AuthService = Depends(get_auth_service),
+                      _admin: Usuario = Depends(get_admin_logado)):
+    """RF015: so' um ADMIN logado cadastra novos usuarios."""
+    try:
+        return auth_service.cadastrar_usuario(entrada.nome, entrada.login.strip(), entrada.senha, entrada.perfil)
+    except LoginJaCadastradoError as erro:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(erro))

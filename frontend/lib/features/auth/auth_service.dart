@@ -20,7 +20,10 @@ class Usuario {
         perfil: json['perfil'],
       );
 
-  bool get isAdmin => perfil == 'PERFIL_ADMINISTRADOR';
+  /// O backend grava o perfil como "ADMIN" ou "FUNCIONARIO".
+  bool get isAdmin => perfil == 'ADMIN';
+
+  String get perfilRotulo => isAdmin ? 'Administrador' : 'Funcionário';
 }
 
 class AuthService {
