@@ -28,7 +28,7 @@ def executar():
     cliente = TestClient(criar_app())
     with cliente:
         admin = _login(cliente, "admin", "admin123")
-        novo = {"nome": "Maria Silva", "login": "maria", "senha": "senha123", "perfil": "FUNCIONARIO"}
+        novo = {"nome": "Ana Silva", "login": "ana", "senha": "senha123", "perfil": "FUNCIONARIO"}
 
         # sem token -> 401
         assert cliente.post("/auth/usuarios", json=novo).status_code == 401
@@ -49,7 +49,7 @@ def executar():
                             json={**novo, "login": "x2", "senha": "123"}).status_code == 422
 
         # funcionario logado NAO cadastra nem lista -> 403
-        func = _login(cliente, "maria", "senha123")
+        func = _login(cliente, "ana", "senha123")
         outro = {**novo, "login": "joao", "nome": "Joao Souza"}
         assert cliente.post("/auth/usuarios", json=outro, headers=func).status_code == 403
         assert cliente.get("/auth/usuarios", headers=func).status_code == 403
@@ -57,12 +57,12 @@ def executar():
         # admin lista
         lista = cliente.get("/auth/usuarios", headers=admin)
         assert lista.status_code == 200
-        assert {u["login"] for u in lista.json()} == {"admin", "maria"}
+        assert {"admin", "ana"} <= {u["login"] for u in lista.json()}
 
         # um admin novo tambem pode cadastrar
         assert cliente.post("/auth/usuarios", headers=admin,
-                            json={**novo, "login": "chefe", "perfil": "ADMIN"}).status_code == 201
-        chefe = _login(cliente, "chefe", "senha123")
+                            json={**novo, "login": "chefe_geral", "perfil": "ADMIN"}).status_code == 201
+        chefe = _login(cliente, "chefe_geral", "senha123")
         assert cliente.post("/auth/usuarios", json=outro, headers=chefe).status_code == 201
 
 

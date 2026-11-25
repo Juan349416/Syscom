@@ -5,7 +5,7 @@ app/database.py
 A conexao e o esquema. Fica no nivel de app/ (e nao dentro de um
 dominio) porque e infraestrutura compartilhada por todos: uma unica
 engine, uma unica MetaData, um unico ponto que amarra (mapeia) cada
-entidade de dominio - que moram em app/<dominio>/models.py - a sua
+entidade de dominio - que moram em app/dominios/<dominio>/models.py - a sua
 tabela (Data Mapper). As entidades continuam sem saber que um banco
 existe; e este arquivo que sabe.
 
@@ -20,19 +20,20 @@ from sqlalchemy import (
 from sqlalchemy.orm import registry, relationship, sessionmaker
 
 from app.config import Configuracao
-from app.auth.models import Usuario
-from app.categorias.models import Categoria
-from app.clientes.models import Cliente
-from app.compras.models import Compra, ItemCompra
-from app.financeiro.models import Financeiro, FinanceiroParcela
-from app.formas_pagamento.models import FormaPagamento
-from app.fornecedores.models import Fornecedor
-from app.produtos.models import Produto
-from app.tipos_conta.models import TipoConta
-from app.vendas.models import ItemVenda, Venda
+from app.dominios.auth.models import Usuario
+from app.dominios.categorias.models import Categoria
+from app.dominios.clientes.models import Cliente
+from app.dominios.compras.models import Compra, ItemCompra
+from app.dominios.financeiro.models import Financeiro, FinanceiroParcela
+from app.dominios.formas_pagamento.models import FormaPagamento
+from app.dominios.fornecedores.models import Fornecedor
+from app.dominios.produtos.models import Produto
+from app.dominios.tipos_conta.models import TipoConta
+from app.dominios.vendas.models import ItemVenda, Venda
 
 # ---------------------------------------------------------------------------
-# 1) Engine e sessao
+# 1) Engine e fabrica de sessoes (quem entrega a sessao a cada requisicao
+#    e' a injecao de dependencias: arquitetura/injecao_dependencia/providers.py)
 # ---------------------------------------------------------------------------
 # A URL vem do Singleton Configuracao (app/config.py), que le DATABASE_URL do
 # .env/ambiente. Assim todos os modulos enxergam o MESMO banco.
@@ -48,19 +49,6 @@ engine = create_engine(
 )
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False, future=True)
-
-
-def get_db():
-    """
-    Dependencia do FastAPI (usada via Depends em cada controller.py):
-    abre uma sessao no comeco da requisicao e garante que ela sempre
-    fecha no final, mesmo se der erro no meio do caminho.
-    """
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 # ---------------------------------------------------------------------------

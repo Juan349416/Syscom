@@ -110,6 +110,24 @@ def executar():
         assert len(cliente.get("/relatorios/vendas", headers=cabecalho).json()) == 3
         assert len(cliente.get("/relatorios/compras", headers=cabecalho).json()) == 1
 
+        # --- COMPOSITE: relatorio consolidado = (vendas - compras) + (a receber - a pagar) ---
+        consolidado = cliente.get("/relatorios/consolidado", headers=cabecalho)
+        assert consolidado.status_code == 200, consolidado.text
+        arvore = consolidado.json()
+        assert [s["titulo"] for s in arvore["secoes"]] == ["Movimento do periodo", "Pendencias financeiras"]
+        movimento, pendencias = arvore["secoes"]
+        assert movimento["total"] == 10.0      # 210 de vendas - 200 de compras
+        assert pendencias["total"] == -130.0   # 70 a receber (1 parcela ja baixada) - 200 a pagar
+        assert arvore["total"] == -120.0
+
+        # --- ADAPTER: exportacao em CSV e JSON, e formato desconhecido recusado ---
+        csv = cliente.get("/relatorios/exportar?relatorio=vendas&formato=csv", headers=cabecalho)
+        assert csv.status_code == 200 and csv.headers["content-type"].startswith("text/csv")
+        assert csv.content.decode("utf-8-sig").splitlines()[0] == "secao;id;data;descricao;valor"
+        assert len(csv.content.decode("utf-8-sig").splitlines()) == 4  # cabecalho + 3 vendas
+        assert cliente.get("/relatorios/exportar?formato=json", headers=cabecalho).status_code == 200
+        assert cliente.get("/relatorios/exportar?formato=pdf", headers=cabecalho).status_code == 409
+
         # --- RF015: funcionario nao cadastra usuario ---
         novo = cliente.post("/auth/usuarios", json={"nome": "Maria", "login": "maria",
                                                     "senha": "senha123", "perfil": "FUNCIONARIO"},

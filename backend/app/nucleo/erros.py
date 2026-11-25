@@ -8,7 +8,7 @@ inexistente pode ser recusado tanto por compras/service.py quanto por
 vendas/service.py quanto por produtos/controller.py. Toda vez que uma
 regra de negocio impede uma operacao, o codigo levanta uma dessas
 excecoes em vez de travar com um erro tecnico - e cada controller.py
-traduz para o codigo HTTP certo.
+traduz para o codigo HTTP certo (hoje, um unico lugar: app/main.py).
 """
 
 
@@ -34,4 +34,8 @@ class CredenciaisInvalidasError(SisComError):
 
 class LoginJaCadastradoError(SisComError):
     """RF015: ja existe um usuario com este login."""
+
+
+class RegraDeNegocioError(SisComError):
+    """Qualquer outra recusa de regra (ex.: parcela ja baixada, valor invalido)."""
 

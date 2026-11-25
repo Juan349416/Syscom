@@ -1,108 +1,156 @@
 # SisCom — padrões de projeto aplicados
 
-Documento de apoio: o que mudou, por quê, e onde cada padrão vive no código.
+Mapa de onde cada padrão vive no código, que problema resolve e como demonstrar.
+Todos os caminhos são relativos a `backend/app/`.
 
 ## Resumo
 
-| # | Padrão | Origem | Arquivo | Problema que resolve |
-|---|--------|--------|---------|----------------------|
-| 1 | **Singleton** | GoF | `app/config.py`, `app/database.py`, `app/eventos.py`, `service.py` (`GerenciadorDeTokens`) | Uma configuração, uma engine, um publicador de eventos e um cofre de tokens para a aplicação inteira |
-| 2 | **Data Mapper** | Fowler | `app/database.py` | Entidades sem uma linha de SQLAlchemy dentro |
-| 3 | **Repository** | Fowler | `comercial/repository.py` | Esconde o SQL; o resto do sistema trata tabela como coleção (RF016) |
-| 4 | **Template Method** | GoF | `repository.py` (`RepositorioBase`), `service.py` (`CadastroService`) | O roteiro é escrito uma vez; a subclasse preenche só o que muda |
-| 5 | **Abstract Factory / Factory Method** | GoF | `comercial/fabricas.py` | Um único ponto sabe construir repositórios; permite fábrica falsa em teste |
-| 6 | **Unit of Work** | Fowler | `app/unit_of_work.py` | Venda inteira numa transação só; ninguém chama `commit()` na mão |
-| 7 | **Strategy** | GoF | `comercial/estrategias.py` | Política de parcelamento e algoritmo de senha viram objetos trocáveis |
-| 8 | **Builder** | GoF | `comercial/builders.py` | Montar `Financeiro` + parcelas passo a passo, de forma legível e validada |
-| 9 | **Chain of Responsibility** | GoF | `comercial/validacoes.py` | Cada regra da venda é um elo; regra nova não engorda o service |
-| 10 | **Observer** | GoF | `app/eventos.py` | Log e alerta de estoque reagem à venda sem o service conhecê-los |
-| 11 | **Service Layer + Facade** | Fowler / GoF | `comercial/service.py` | Um método por caso de uso; é a única porta de entrada do módulo |
-| 12 | **DTO** | Fowler | `comercial/schemas.py` | Contrato da API separado do domínio (`UsuarioSaida` sem `senha_hash`) |
-| 13 | **Dependency Injection** | — | `comercial/dependencias.py` | O framework monta a árvore sessão → UoW → Fábrica → Service |
+| Categoria | Padrão | Onde | Problema que resolve |
+|---|---|---|---|
+| Criacional | **Factory Method** | `criacionais/factory_method/fabrica_de_repositorios.py`, `criador_de_conta.py` | Um único ponto sabe criar repositórios; compra gera conta *a pagar* e venda gera conta *a receber* sem `if` |
+| Estrutural | **Composite** | `estruturais/composite/relatorio.py` | Relatório que contém relatórios (consolidado) tratado como um relatório simples |
+| Estrutural | **Facade** | `estruturais/facade/comercial_facade.py` | O controller conhece um objeto, não cinco services |
+| Estrutural | **Adapter** | `estruturais/adapter/exportadores.py` | `csv` e `json` falam interfaces diferentes; o sistema fala uma só |
+| Estrutural | **Decorator** | `estruturais/decorator/repositorio_com_log.py` | Log de cada chamada a repositório (RNF-S002) sem tocar nos repositórios |
+| Comportamental | **Chain of Responsibility** | `comportamentais/chain_of_responsibility/` | Cada regra de venda/compra é um elo; regra nova não engorda o service |
+| Comportamental | **Strategy** | `comportamentais/strategy/parcelamento.py`, `senha.py` | Política de parcelamento e algoritmo de senha viram objetos trocáveis |
+| Comportamental | **Observer** | `comportamentais/observer/` | Log e alerta de estoque reagem à venda sem o service conhecê-los |
+| Arquitetura | **Service Layer** | `arquitetura/service_layer/` + `dominios/*/service.py` | Um método por caso de uso; único lugar que orquestra e decide a transação |
+| Arquitetura | **Repository** | `arquitetura/repository/base.py` + `dominios/*/repository.py` | Esconde o SQL: tabela vira coleção de objetos |
+| Arquitetura | **Injeção de Dependência** | `arquitetura/injecao_dependencia/providers.py` | A árvore sessão → UoW → fábrica → fachada é montada fora das classes; testável por *override* |
+| Arquitetura | **Unit of Work** | `arquitetura/unit_of_work/unidade_de_trabalho.py` | Venda inteira numa transação só; ninguém chama `commit()` na mão |
 
-## Antes e depois, caso a caso
+## Como as peças se encaixam
 
-### 1. O cálculo das parcelas — de método estático a Strategy
-
-Antes, `Financeiro.gerar(...)` fazia tudo: decidia o número de parcelas, calculava
-o valor, criava os objetos. Para acrescentar "entrada + 2x" era preciso abrir a
-entidade e enfiar mais um `if`.
-
-Agora `PagamentoAVista` e `PagamentoAPrazo` implementam a mesma interface, e
-`SeletorDeParcelamento` concentra a única decisão que sobrou. Uma política nova é
-uma classe nova — nada do que já funciona é tocado (princípio Aberto/Fechado).
-
-Detalhe corrigido no caminho: a divisão antiga usava `round(total/n, 2)` em todas
-as parcelas, então R$ 100,00 em 3× virava R$ 99,99. Agora a sobra de centavos vai
-para a última parcela.
-
-### 2. `registrar_venda` — de muro de `if` a corrente
-
-O método antigo validava cliente, forma de pagamento, limite de CPF, existência de
-produto e estoque, tudo no mesmo corpo. Agora ele tem cinco linhas de validação:
-monta o contexto e manda a corrente validar. As regras estão em
-`validacoes.py`, uma classe cada, testáveis isoladamente.
-
-### 3. Os repositórios — de 11 funções repetidas a uma fábrica
-
-O `controller.py` original tinha `get_categoria_repositorio`,
-`get_fornecedor_repositorio`, `get_cliente_repositorio`... e mais nove funções
-`get_*_service`. Como `CompraService` recebia cinco repositórios soltos no
-construtor, qualquer repositório novo mexia em três arquivos.
-
-Com `FabricaDeRepositorios`, o service pede `self.fabrica.produtos()`. E como a
-fábrica é abstrata, dá para escrever uma `FabricaEmMemoria` e testar as regras sem
-banco nenhum.
-
-### 4. O `commit` — de espalhado a Unit of Work
-
-Antes, cada service chamava `self.db.commit()` no fim. Se alguém esquecesse, a
-operação sumia; se commitasse cedo demais, a venda ficava pela metade. Agora
-existe `with self.uow:` — sai limpo, commita; estoura exceção, faz rollback.
-
-### 5. O log — de chamada direta a Observer
-
-`RNF-S002` pedia log por operação. Em vez de o service chamar o logger (e amanhã o
-e-mail, e depois o painel), ele anuncia `venda.registrada`. Quem se inscreveu
-reage. `AssinanteDeEstoqueBaixo` é a prova: ele alerta sobre estoque crítico e o
-`VendaService` não sabe que ele existe.
-
-## Correções de bugs feitas junto com o refactor
-
-O código enviado não subia. O que estava quebrado:
-
-- `app/main.py` usava `@app.exception_handler` **antes** de `app = FastAPI()` existir → `NameError`.
-- `main.py` usava `log` e `SessionLocal` sem importar; importava `Base` de `database.py`, que não tem `Base`.
-- `app/usuarios/models.py` importava esse mesmo `Base` inexistente.
-- `app/usuarios/repository.py` terminava com `return usuarios` (a variável se chama `usuario`).
-- `app/seguranca.py` estava cortado no meio: prometia `get_current_user` e criação de token no docstring, mas o arquivo acabava em `conferir_senha`. Além disso importava `bcrypt`, `jwt` e `dotenv`, que não estavam no `pyproject.toml`.
-- `DATABASE_URL = "sqlite:///./SisCom    "` — o nome do arquivo tinha espaços no fim.
-- Havia **dois** sistemas de usuário concorrentes: `app/usuarios/` (declarativo, campo `email`) e o `Usuario` de `comercial/` (imperativo, campo `login`), com duas classes de erro e dois serviços de autenticação.
-- Existia a tabela `produto_fornecedor` (RF008), mas nenhum `relationship` a usava.
-- `Financeiro.gerar` era chamado com `compra.id` logo depois do `adicionar`, antes de qualquer `flush` garantido pelo service.
-
-Decisão tomada: o pacote `app/usuarios/` e o `app/seguranca.py` foram removidos, e a
-autenticação ficou só na versão de `comercial/` (que era a completa, com `perfil` e
-seeding de admin). O hash da senha virou Strategy — se você quiser bcrypt de volta,
-basta instalar o pacote e injetar `HashBcrypt()` no `AuthService`, sem tocar em mais nada.
-
-## Padrões que eu considerei e deixei de fora
-
-Não vale a pena aplicar padrão sem problema correspondente — isso vira ruído e o
-professor costuma cobrar justamente o porquê:
-
-- **Decorator** em repositório (para log de query): o Observer já cobre auditoria.
-- **Command** para as operações: faria sentido se houvesse desfazer ou fila de execução.
-- **State** para a parcela (pendente → paga): são dois estados e uma transição; um `int` resolve.
-- **Adapter**: não há nenhuma biblioteca externa com interface incompatível aqui ainda. Quando entrar geração de PDF (RNF-P008), é exatamente esse o padrão para embrulhar a lib.
-
-## Como demonstrar cada padrão funcionando
-
-```bash
-poetry run python testes/test_padroes.py   # Strategy, Builder e regras de entidade, sem banco
-poetry run python testes/test_fluxo.py     # login, compra, venda, baixa e relatórios ponta a ponta
+```
+controller ──Depends──► ComercialFacade ───► VendaService
+                         (Facade)             (Service Layer)
+                                                │
+              ┌─────────────────────────────────┼─────────────────────────────┐
+              ▼                                 ▼                             ▼
+   Chain of Responsibility            with self.uow:  (Unit of Work)   Observer: anuncia
+   valida cliente, forma, CPF,           ├─ fabrica.vendas()  ◄── Factory Method
+   produtos, estoque                     │    └ RepositorioComLog ◄── Decorator
+                                         │       └ VendaRepositorio ◄── Repository
+                                         └─ CriadorDeContaAReceber ◄── Factory Method
+                                              └ PagamentoAVista/APrazo ◄── Strategy
 ```
 
-O `test_padroes.py` é o argumento mais forte na apresentação: aquelas regras de
-negócio não podiam ser testadas assim antes, porque dependiam de uma sessão de
-banco aberta.
+## Criacionais
+
+### Factory Method
+Dois usos, ambos com o formato clássico *Creator abstrato → ConcreteCreator*:
+
+1. **`FabricaDeRepositorios.criar(tipo)`** é o método-fábrica; `FabricaSQLAlchemy` o implementa
+   sobre uma `Session` e guarda o que já criou (mesma sessão ⇒ mesma transação).
+   Antes eram onze funções `get_*_repositorio` quase idênticas e services que recebiam
+   cinco repositórios soltos. Agora o service escreve `self.fabrica.produtos()`.
+2. **`CriadorDeConta._novo_financeiro()`** é o método-fábrica; `CriadorDeContaAPagar`
+   (compra, `compra_id`) e `CriadorDeContaAReceber` (venda, `venda_id`) o implementam.
+   O roteiro comum (validar valor, criar, pedir parcelas à Strategy) fica na classe-base.
+
+*Demonstração:* `test_factory_method_*` em `testes/test_padroes.py`.
+
+## Estruturais
+
+### Composite
+`ComponenteDeRelatorio` é a interface; `FolhaDeRelatorio` (vendas, compras, a receber, a pagar)
+e `RelatorioComposto` a implementam. O composto soma os totais dos filhos recursivamente:
+
+```
+Resultado consolidado
+├── Movimento do período   (Vendas − Compras)
+└── Pendências financeiras (A receber − A pagar)
+```
+
+Quem consome (service, exportador) não distingue folha de composto. Endpoint:
+`GET /relatorios/consolidado`. *Demonstração:* `test_composite_*`.
+
+### Facade
+`ComercialFacade` expõe um método por caso de uso (`registrar_venda`, `dar_baixa_em_parcela`,
+`relatorio_consolidado`...), cria os services sob demanda e todos sobre a mesma `UnidadeDeTrabalho`.
+Não tem regra de negócio, só delega. Os controllers de auth, compras, vendas, financeiro e
+relatórios dependem só dela. *Demonstração:* `test_facade_*`.
+
+### Adapter
+O sistema quer `exportador.exportar(titulo, colunas, linhas) -> bytes`. `AdaptadorCsv` embrulha
+`csv.writer` (que quer `writerow(lista)`) e `AdaptadorJson` embrulha `json.dumps`. PDF/XLSX
+(o JasperReports da versão Java) seria mais um adaptador. Endpoint:
+`GET /relatorios/exportar?relatorio=...&formato=csv|json`. *Demonstração:* `test_adapter_*`.
+
+### Decorator
+`RepositorioComLog` tem a mesma interface de `Repositorio`, registra cada chamada (e o tempo)
+e delega. Os métodos específicos de cada domínio passam por `__getattr__`, então
+`contar_vendas_do_mes_por_cpf` também é registrado sem escrever uma linha por método.
+A fábrica de produção embrulha todo repositório com ele (`registrar_chamadas=True`).
+O log registra a *chamada*, não promete que a transação deu commit.
+*Demonstração:* `test_decorator_*`.
+
+## Comportamentais
+
+### Chain of Responsibility
+`Elo` encadeia validações que levantam erro de domínio ou passam o contexto adiante.
+Venda: `ClienteDeveExistir → FormaDePagamentoDeveExistir → LimiteDeVendasPorCpf →
+ProdutosDevemExistir → EstoqueDeveSerSuficiente`. Compra: `FornecedorDeveExistir →
+FormaDePagamentoDeveExistir → ProdutosDevemExistir` (dois elos são reaproveitados de `comum.py`).
+Regra nova = classe nova. *Demonstração:* `test_chain_*` (inclui criar um elo novo no teste).
+
+### Strategy
+- **Parcelamento** (`PagamentoAVista`, `PagamentoAPrazo`): a sobra de centavos vai para a última
+  parcela, então 100,00 em 3x dá 33,33 + 33,33 + 33,34 e a soma sempre fecha.
+- **Senha** (`HashSha256`, `HashBcrypt`): o `AuthService` recebe a estratégia pelo construtor; para
+  usar bcrypt, `get_estrategia_de_senha()` devolve `HashBcrypt()` e mais nada muda.
+
+*Demonstração:* `test_strategy_*`.
+
+### Observer
+Os services só *anunciam* (`venda.registrada`, `compra.registrada`, `parcela.baixada`,
+`usuario.logado`, `usuario.cadastrado`). `AssinanteDeLog` grava em `siscom.log` e
+`AssinanteDeEstoqueBaixo` alerta estoque ≤ 5, sem que o `VendaService` saiba. Um assinante que
+quebra não derruba a venda. A inscrição acontece em `main.py` (`registrar_assinantes_padrao`).
+*Demonstração:* `test_observer_*`.
+
+## De arquitetura
+
+### Service Layer
+`ServiceBase` (uow, fábrica, publicador) é a base de todos os services; `CadastroService` usa
+Template Method para os seis cadastros simples (cada domínio só declara o repositório e, se
+precisar, o gancho `validar_antes_de_criar`, como `ProdutoService` faz para RF005).
+Services nunca importam FastAPI e nunca sabem o que é HTTP.
+
+### Repository
+`Repositorio` (interface) e `RepositorioSQLAlchemy` (CRUD genérico). Cada domínio herda e só
+declara `classe_entidade`. Repositório **nunca** dá commit.
+
+### Injeção de Dependência
+Nenhuma classe cria as próprias dependências. `providers.py` monta a árvore com `Depends`:
+`get_sessao → get_uow → get_fabrica → get_fachada`; `fornecer_servico(ClasseDoService)` é uma
+fábrica de dependências para os cadastros. Em teste, `app.dependency_overrides[get_fachada] = ...`
+troca um elo sem mexer em controller nem service. *Demonstração:*
+`test_injecao_de_dependencia_*` (roda o controller de vendas sem banco).
+
+### Unit of Work
+`with self.uow:` — saiu sem erro, commit; estourou, rollback. Aceita `with` aninhado (só o mais
+externo comita). *Demonstração:* `test_unit_of_work_*`.
+
+## O que mudou além dos padrões
+
+- **Fim da duplicação.** Havia dois sistemas lado a lado: `app/comercial/` (com os padrões, mas
+  que o `main.py` não usava) e as pastas por domínio (que rodavam, mas sem padrão algum). Os dois
+  foram unificados em `app/dominios/` + as quatro pastas de padrões. Removidos: `app/comercial/`,
+  `app/usuarios/` (pela metade, não registrado), `app/seguranca.py`, o `service.py` solto na raiz
+  do backend e as sobras de Flutter (`.dart_tool`, `pubspec.*`) dentro de `backend/`.
+- **Erros → HTTP em um lugar só** (`main.py`, `STATUS_POR_ERRO`); os controllers perderam os `try/except`.
+- **Baixa dupla de parcela** agora é recusada com 409 (o teste de fluxo já esperava isso; o código
+  que rodava não implementava).
+- **Builder saiu.** Era o único padrão do código antigo que não está na lista pedida; sua função
+  (montar `Financeiro` + parcelas) passou ao Factory Method `CriadorDeConta`.
+- **Dois recursos novos** existem *porque* Composite e Adapter precisavam de um uso real:
+  `GET /relatorios/consolidado` e `GET /relatorios/exportar`. As demais rotas não mudaram.
+
+## Padrões considerados e deixados de fora
+
+Sem problema correspondente, padrão vira ruído e o professor costuma perguntar o porquê:
+**Singleton** só aparece onde já havia estado compartilhado de fato (`Configuracao`, publicador de
+eventos, cofre de tokens) e não está na lista pedida, então não é apresentado como padrão do trabalho;
+**Command** (não há desfazer nem fila) e **State** (a parcela só tem pendente/paga).
