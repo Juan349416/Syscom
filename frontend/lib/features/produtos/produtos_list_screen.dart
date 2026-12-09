@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_exception.dart';
+import '../../core/referencias.dart';
+import '../../core/widgets/barra_pesquisa.dart';
+import '../cadastros/cadastros.dart';
 import 'produto.dart';
 import 'produto_form_screen.dart';
 import 'produto_service.dart';
@@ -14,23 +17,62 @@ class ProdutosListScreen extends StatefulWidget {
 
 class _ProdutosListScreenState extends State<ProdutosListScreen> {
   final _service = ProdutoService();
-  late Future<List<Produto>> _futuro;
+  final _busca = TextEditingController();
+  // null = ainda não pesquisou: a lista só carrega ao apertar "Pesquisar".
+  Future<List<Produto>>? _futuro;
+  Map<int, String> _nomesCategorias = {};
 
   @override
   void initState() {
     super.initState();
-    _futuro = _service.listar();
+    _carregarNomesCategorias();
   }
 
+  @override
+  void dispose() {
+    _busca.dispose();
+    super.dispose();
+  }
+
+  Future<List<Produto>> _buscar() async {
+    final filtro = _busca.text;
+    final todos = await _service.listar();
+    return todos
+        .where((p) => contemTexto(filtro, [
+              p.nome,
+              _nomesCategorias[p.categoriaId],
+            ]))
+        .toList();
+  }
+
+  void _pesquisar() {
+    setState(() {
+      _futuro = _buscar();
+    });
+  }
+
+  /// Depois de salvar/excluir, refaz a pesquisa só se já houver uma.
   void _recarregar() {
-    setState(() => _futuro = _service.listar());
+    _carregarNomesCategorias();
+    if (_futuro != null) _pesquisar();
   }
 
-  Future<void> _abrirFormulario() async {
-    final criado = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const ProdutoFormScreen()),
+  /// Mostra o nome da categoria (e não só o id) na lista.
+  Future<void> _carregarNomesCategorias() async {
+    try {
+      final nomes = await carregarNomes(cadastroCategorias);
+      if (mounted) setState(() => _nomesCategorias = nomes);
+    } catch (_) {
+      // sem os nomes, a lista cai de volta para o id da categoria
+    }
+  }
+
+  /// Sem [produto] abre o formulário de criação; com [produto], o de edição.
+  Future<void> _abrirFormulario({Produto? produto}) async {
+    final salvo = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => ProdutoFormScreen(produto: produto)),
     );
-    if (criado == true) _recarregar();
+    if (salvo == true) _recarregar();
   }
 
   Future<void> _excluir(Produto produto) async {
@@ -66,11 +108,33 @@ class _ProdutosListScreenState extends State<ProdutosListScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       floatingActionButton: FloatingActionButton(
-        onPressed: _abrirFormulario,
+        onPressed: () => _abrirFormulario(),
         child: const Icon(Icons.add),
       ),
-      body: RefreshIndicator(
-        onRefresh: () async => _recarregar(),
+      body: Column(
+        children: [
+          BarraPesquisa(
+            controller: _busca,
+            onPesquisar: _pesquisar,
+            dica: 'Nome ou categoria (vazio lista tudo)',
+          ),
+          Expanded(child: _resultado()),
+        ],
+      ),
+    );
+  }
+
+  Widget _resultado() {
+    if (_futuro == null) {
+      return ListView(
+        children: const [
+          SizedBox(height: 80),
+          Center(child: Text('Use o botão Pesquisar para listar os produtos.')),
+        ],
+      );
+    }
+    return RefreshIndicator(
+        onRefresh: () async => _pesquisar(),
         child: FutureBuilder<List<Produto>>(
           future: _futuro,
           builder: (context, snapshot) {
@@ -93,30 +157,41 @@ class _ProdutosListScreenState extends State<ProdutosListScreen> {
               return ListView(
                 children: const [
                   SizedBox(height: 80),
-                  Center(child: Text('Nenhum produto cadastrado ainda.')),
+                  Center(child: Text('Nenhum produto encontrado.')),
                 ],
               );
             }
             return ListView.separated(
               itemCount: produtos.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, i) {
                 final p = produtos[i];
                 return ListTile(
                   title: Text(p.nome),
                   subtitle: Text(
-                    'Categoria ${p.categoriaId} · estoque: ${p.qtdeEstoque} · preço médio: R\$ ${p.precoMedio?.toStringAsFixed(2) ?? '-'}',
+                    'Categoria: ${_nomesCategorias[p.categoriaId] ?? p.categoriaId} · estoque: ${p.qtdeEstoque} · preço médio: R\$ ${p.precoMedio?.toStringAsFixed(2) ?? '-'}',
                   ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => _excluir(p),
+                  onTap: () => _abrirFormulario(produto: p),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined),
+                        tooltip: 'Editar',
+                        onPressed: () => _abrirFormulario(produto: p),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: 'Excluir',
+                        onPressed: () => _excluir(p),
+                      ),
+                    ],
                   ),
                 );
               },
             );
           },
         ),
-      ),
-    );
+      );
   }
 }

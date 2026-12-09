@@ -18,7 +18,7 @@ load_dotenv()  # le o arquivo .env (se existir) antes de qualquer Configuracao()
 
 # Banco padrao: PostgreSQL local. Sobrescreva com a variavel DATABASE_URL
 # (no .env ou no ambiente) -- e' o UNICO lugar onde a URL do banco e' definida.
-URL_PADRAO = "postgresql+psycopg2://postgres:postgres@10.5.10.10:5432/SisCom"
+URL_PADRAO = "postgresql+psycopg2://postgres:postgres@Localhost:5432/siscom"
 
 
 def normalizar_url(url: str) -> str:

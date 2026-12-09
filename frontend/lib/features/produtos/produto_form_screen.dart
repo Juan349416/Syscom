@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_exception.dart';
+import '../../core/crud/cadastro_form_screen.dart';
 import '../../core/crud/cadastro_service.dart';
 import '../cadastros/cadastros.dart';
 import 'produto.dart';
 import 'produto_service.dart';
 
+/// Cria um produto ou, se [produto] for informado, edita o existente (PUT).
 class ProdutoFormScreen extends StatefulWidget {
-  const ProdutoFormScreen({super.key});
+  final Produto? produto;
+
+  const ProdutoFormScreen({super.key, this.produto});
 
   @override
   State<ProdutoFormScreen> createState() => _ProdutoFormScreenState();
@@ -30,17 +34,53 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
   @override
   void initState() {
     super.initState();
+    final p = widget.produto;
+    if (p != null) {
+      _nomeCtrl.text = p.nome;
+      _qtdeCtrl.text = p.qtdeEstoque.toString();
+      _categoriaId = p.categoriaId;
+    }
     _carregarCategorias();
   }
 
   Future<void> _carregarCategorias() async {
     try {
       final lista = await _categoriasService.listar();
-      if (mounted) setState(() => _categorias = lista);
+      if (mounted) {
+        setState(() {
+          _categorias = lista;
+          // categoria que não existe mais (foi excluída): limpa a seleção
+          if (_categoriaId != null &&
+              !lista.any((c) => c['id'] == _categoriaId)) {
+            _categoriaId = null;
+          }
+          // com uma única categoria, já deixa selecionada
+          if (_categoriaId == null && lista.length == 1) {
+            _categoriaId = lista.first['id'] as int;
+          }
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _erroCategorias = 'Não foi possível carregar as categorias: $e');
       }
+    }
+  }
+
+  /// Abre o cadastro de categoria sem sair do formulário de produto
+  /// e recarrega a lista quando uma categoria é criada.
+  Future<void> _cadastrarCategoria() async {
+    final criada = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => CadastroFormScreen(config: cadastroCategorias),
+      ),
+    );
+    if (criada == true && mounted) {
+      setState(() {
+        _categorias = null;
+        _erroCategorias = null;
+      });
+      await _carregarCategorias();
     }
   }
 
@@ -53,6 +93,14 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
 
   Future<void> _salvar() async {
     if (!_formKey.currentState!.validate()) return;
+    // Se não há categorias, o dropdown nem aparece e o validator não roda:
+    // sem esta checagem, `_categoriaId!` estourava "Unexpected null value".
+    final categoriaId = _categoriaId;
+    if (categoriaId == null) {
+      setState(() => _erro = 'Selecione uma categoria antes de salvar. '
+          'Se não houver nenhuma, cadastre uma primeiro.');
+      return;
+    }
     setState(() {
       _salvando = true;
       _erro = null;
@@ -60,10 +108,15 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
     try {
       final produto = Produto(
         nome: _nomeCtrl.text.trim(),
-        categoriaId: _categoriaId!,
+        categoriaId: categoriaId,
         qtdeEstoque: int.parse(_qtdeCtrl.text),
       );
-      await _service.criar(produto);
+      final existente = widget.produto;
+      if (existente == null) {
+        await _service.criar(produto);
+      } else {
+        await _service.atualizar(existente.id!, produto);
+      }
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       setState(() => _erro = e.message);
@@ -77,7 +130,9 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Novo produto')),
+      appBar: AppBar(
+        title: Text(widget.produto == null ? 'Novo produto' : 'Editar produto'),
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Form(
@@ -97,8 +152,20 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
               else if (_categorias == null)
                 const LinearProgressIndicator()
               else if (_categorias!.isEmpty)
-                const Text(
-                  'Nenhuma categoria cadastrada. Cadastre uma em "Categorias" antes de criar produtos.',
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Nenhuma categoria cadastrada. '
+                      'Cadastre uma para poder criar produtos.',
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: _cadastrarCategoria,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Cadastrar categoria'),
+                    ),
+                  ],
                 )
               else
                 DropdownButtonFormField<int>(
@@ -130,7 +197,9 @@ class _ProdutoFormScreenState extends State<ProdutoFormScreen> {
               ],
               const SizedBox(height: 24),
               FilledButton(
-                onPressed: _salvando ? null : _salvar,
+                onPressed: (_salvando || _categorias == null || _categorias!.isEmpty)
+                    ? null
+                    : _salvar,
                 child: _salvando
                     ? const SizedBox(
                         height: 18,

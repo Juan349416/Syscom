@@ -2,8 +2,8 @@
 """
 app/dominios/clientes/controller.py
 
-As rotas do dominio Cliente: os 4 endpoints basicos (criar, listar, buscar,
-excluir), protegidos por login (RNF-S001). So' traduz HTTP <-> Service: a
+As rotas do dominio Cliente: os 5 endpoints basicos (criar, listar, buscar,
+atualizar, excluir), protegidos por login (RNF-S001). So' traduz HTTP <-> Service: a
 montagem do service (sessao -> Unit of Work -> Fabrica -> Service) e' feita
 pela injecao de dependencias (arquitetura/injecao_dependencia/providers.py)
 e as recusas de negocio viram HTTP no app/main.py.
@@ -40,6 +40,12 @@ def listar(servico: ClienteService = Depends(get_servico),
 def buscar(id_: int, servico: ClienteService = Depends(get_servico),
            _usuario: Usuario = Depends(get_usuario_logado)):
     return servico.buscar(id_)
+
+
+@router.put("/{id_}", response_model=schemas.ClienteSaida)
+def atualizar(id_: int, entrada: schemas.ClienteEntrada, servico: ClienteService = Depends(get_servico),
+              _usuario: Usuario = Depends(get_usuario_logado)):
+    return servico.atualizar(id_, entrada.model_dump())
 
 
 @router.delete("/{id_}", status_code=status.HTTP_204_NO_CONTENT)

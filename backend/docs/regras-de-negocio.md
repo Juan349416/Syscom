@@ -102,8 +102,8 @@ anda numa direção.
 
 - **RF001-RF005** (cadastros + produto com categoria obrigatória):
   `categorias/`, `fornecedores/`, `clientes/`, `produtos/`,
-  `formas_pagamento/`, `tipos_conta/` — cada um com seus 4 endpoints
-  (POST/GET/GET-id/DELETE).
+  `formas_pagamento/`, `tipos_conta/` — cada um com seus 5 endpoints
+  (POST/GET/GET-id/PUT/DELETE).
 - **RF006/RF007** (venda/compra com vários produtos): `Venda.itens` /
   `Compra.itens`, mapeados como `relationship()` em `database.py`.
 - **RF008** (produto-fornecedor N:N): tabela `produto_fornecedor` em `database.py`.

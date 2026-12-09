@@ -9,9 +9,8 @@ entidade de dominio - que moram em app/dominios/<dominio>/models.py - a sua
 tabela (Data Mapper). As entidades continuam sem saber que um banco
 existe; e este arquivo que sabe.
 
-Nome do banco segue o padrao pedido no enunciado (RNF-T003):
-"SisCom" - troque "seuNome" pelo seu nome na
-variavel DATABASE_URL do .env (ver .env.example).
+Banco: PostgreSQL. A URL vem do .env (variavel DATABASE_URL), no formato
+postgresql://usuario:senha@host:5432/nome_do_banco
 """
 
 from sqlalchemy import (
@@ -35,16 +34,17 @@ from app.dominios.vendas.models import ItemVenda, Venda
 # 1) Engine e fabrica de sessoes (quem entrega a sessao a cada requisicao
 #    e' a injecao de dependencias: arquitetura/injecao_dependencia/providers.py)
 # ---------------------------------------------------------------------------
-# A URL vem do Singleton Configuracao (app/config.py), que le DATABASE_URL do
-# .env/ambiente. Assim todos os modulos enxergam o MESMO banco.
 DATABASE_URL = Configuracao().database_url
 
-_args_conexao = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+if not DATABASE_URL.startswith("postgresql"):
+    raise RuntimeError(
+        "DATABASE_URL deve ser uma URL PostgreSQL, ex.: "
+        "postgresql://usuario:senha@localhost:5432/nome_do_banco"
+    )
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args=_args_conexao,  # check_same_thread so' existe no SQLite
-    pool_pre_ping=True,          # descarta conexoes mortas do pool (PostgreSQL)
+    pool_pre_ping=True,  # descarta conexoes mortas do pool
     future=True,
 )
 

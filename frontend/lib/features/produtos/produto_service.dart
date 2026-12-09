@@ -1,8 +1,7 @@
 import '../../core/api/api_client.dart';
 import 'produto.dart';
 
-/// O backend hoje só expõe criar/listar/buscar/excluir para Produto
-/// (sem PUT de atualização) — então o app segue o mesmo contrato.
+/// O backend expõe criar/listar/buscar/atualizar (PUT)/excluir para Produto.
 class ProdutoService {
   final _api = ApiClient.instance;
 
@@ -15,6 +14,11 @@ class ProdutoService {
 
   Future<Produto> criar(Produto produto) async {
     final resposta = await _api.post('/produtos', produto.toEntradaJson());
+    return Produto.fromJson(resposta);
+  }
+
+  Future<Produto> atualizar(int id, Produto produto) async {
+    final resposta = await _api.put('/produtos/$id', produto.toEntradaJson());
     return Produto.fromJson(resposta);
   }
 

@@ -1,8 +1,8 @@
 import '../api/api_client.dart';
 import 'cadastro_config.dart';
 
-/// Serviço HTTP genérico: o backend expõe criar / listar / excluir
-/// (sem PUT) para os cadastros simples, e o app segue esse contrato.
+/// Serviço HTTP genérico dos cadastros simples: o backend expõe
+/// criar / listar / atualizar (PUT) / excluir, e o app segue esse contrato.
 class CadastroService {
   final CadastroConfig config;
   final _api = ApiClient.instance;
@@ -18,6 +18,10 @@ class CadastroService {
 
   Future<void> criar(Map<String, dynamic> corpo) async {
     await _api.post(config.caminho, corpo);
+  }
+
+  Future<void> atualizar(int id, Map<String, dynamic> corpo) async {
+    await _api.put('${config.caminho}/$id', corpo);
   }
 
   Future<void> excluir(int id) => _api.delete('${config.caminho}/$id');

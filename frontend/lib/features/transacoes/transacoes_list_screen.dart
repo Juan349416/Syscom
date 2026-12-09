@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/formatacao.dart';
 import '../../core/referencias.dart';
+import '../../core/widgets/barra_pesquisa.dart';
 import '../../core/widgets/estado_carga.dart';
 import '../produtos/produto.dart';
 import '../produtos/produto_service.dart';
@@ -31,13 +32,20 @@ class TransacoesListScreen extends StatefulWidget {
 
 class _TransacoesListScreenState extends State<TransacoesListScreen> {
   late final TransacaoService _service;
-  late Future<_Dados> _futuro;
+  final _busca = TextEditingController();
+  // null = ainda não pesquisou: o histórico só carrega ao apertar "Pesquisar".
+  Future<_Dados>? _futuro;
 
   @override
   void initState() {
     super.initState();
     _service = TransacaoService(widget.config);
-    _futuro = _carregar();
+  }
+
+  @override
+  void dispose() {
+    _busca.dispose();
+    super.dispose();
   }
 
   Future<_Dados> _carregar() async {
@@ -47,14 +55,29 @@ class _TransacoesListScreenState extends State<TransacoesListScreen> {
       ProdutoService().listar(),
     ]);
     final produtos = r[2] as List<Produto>;
-    return _Dados(
-      r[0] as List<Map<String, dynamic>>,
-      r[1] as Map<int, String>,
-      {for (final p in produtos) p.id!: p.nome},
-    );
+    final parceiros = r[1] as Map<int, String>;
+    final nomesProdutos = {for (final p in produtos) p.id!: p.nome};
+    final filtro = _busca.text;
+    final itens = (r[0] as List<Map<String, dynamic>>).where((t) {
+      final parceiroId = t[widget.config.parceiroChave] as int?;
+      return contemTexto(filtro, [
+        parceiros[parceiroId],
+        '${t['id']}',
+        dataBrDeIso(t[widget.config.dataChave]),
+      ]);
+    }).toList();
+    return _Dados(itens, parceiros, nomesProdutos);
   }
 
-  void _recarregar() => setState(() => _futuro = _carregar());
+  void _pesquisar() {
+    setState(() {
+      _futuro = _carregar();
+    });
+  }
+
+  void _recarregar() {
+    if (_futuro != null) _pesquisar();
+  }
 
   Future<void> _novo() async {
     final criada = await Navigator.of(context).push<Map<String, dynamic>>(
@@ -83,8 +106,27 @@ class _TransacoesListScreenState extends State<TransacoesListScreen> {
         icon: const Icon(Icons.add),
         label: Text(config.nova),
       ),
-      body: RefreshIndicator(
-        onRefresh: () async => _recarregar(),
+      body: Column(
+        children: [
+          BarraPesquisa(
+            controller: _busca,
+            onPesquisar: _pesquisar,
+            dica: 'Nome, data ou nº (vazio lista tudo)',
+          ),
+          Expanded(child: _resultado(config)),
+        ],
+      ),
+    );
+  }
+
+  Widget _resultado(TransacaoConfig config) {
+    if (_futuro == null) {
+      return MensagemVazia(
+          'Use o botão Pesquisar para listar ${config.titulo.toLowerCase()}.',
+          icone: Icons.search);
+    }
+    return RefreshIndicator(
+        onRefresh: () async => _pesquisar(),
         child: FutureBuilder<_Dados>(
           future: _futuro,
           builder: (context, snapshot) {
@@ -97,14 +139,14 @@ class _TransacoesListScreenState extends State<TransacoesListScreen> {
             }
             final dados = snapshot.data!;
             if (dados.itens.isEmpty) {
-              return MensagemVazia('Nenhuma ${config.singular} registrada ainda.');
+              return MensagemVazia('Nenhuma ${config.singular} encontrada.');
             }
             final total = dados.itens
                 .fold<double>(0, (soma, i) => soma + numero(i['valor_total']));
             return ListView.separated(
               padding: const EdgeInsets.only(bottom: 88),
               itemCount: dados.itens.length + 1,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, i) {
                 if (i == 0) {
                   return Padding(
@@ -138,7 +180,6 @@ class _TransacoesListScreenState extends State<TransacoesListScreen> {
             );
           },
         ),
-      ),
-    );
+      );
   }
 }

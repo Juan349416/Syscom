@@ -39,7 +39,11 @@ class _FinanceiroScreenState extends State<FinanceiroScreen> {
         pagarOuReceber: _tipo,
       );
 
-  void _recarregar() => setState(() => _futuro = _buscar());
+  void _recarregar() {
+    setState(() {
+      _futuro = _buscar();
+    });
+  }
 
   DateTime get _hoje {
     final agora = DateTime.now();

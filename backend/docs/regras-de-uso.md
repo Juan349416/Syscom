@@ -108,14 +108,15 @@ As entidades dependem umas das outras. Seguir esta ordem evita erro 404:
 
 ## 4. Cadastros simples
 
-Os seis cadastros abaixo têm exatamente os **mesmos quatro endpoints**:
+Os seis cadastros abaixo têm exatamente os **mesmos cinco endpoints**:
 
 | Método | Rota             | O que faz              |
 |--------|------------------|------------------------|
 | POST   | `/<recurso>`     | cria (devolve **201**) |
 | GET    | `/<recurso>`     | lista todos            |
 | GET    | `/<recurso>/{id}`| busca um (404 se não existir) |
-| DELETE | `/<recurso>/{id}`| exclui (devolve **204**) |
+| PUT    | `/<recurso>/{id}`| edita (devolve **200** e o registro; 404 se não existir) |
+| DELETE | `/<recurso>/{id}`| exclui (devolve **204**; 404 se não existir; **409** se estiver em uso) |
 
 Recursos: `/categorias`, `/fornecedores`, `/clientes`, `/produtos`,
 `/formas-pagamento`, `/tipos-conta`.
@@ -312,13 +313,12 @@ A mensagem explicando o motivo sempre vem no campo `detail` da resposta.
 Coisas que **não** existem hoje e que valem saber antes de usar (ou antes
 de apresentar o trabalho):
 
-- **Não há edição.** Os cadastros têm criar, listar, buscar e excluir —
-  não há `PUT`/`PATCH`. Corrigir um cadastro exige excluir e criar de novo.
 - **Não há endpoint para cadastrar usuários.** A lógica existe no
   `AuthService`, mas nenhuma rota a expõe — só o `admin` criado
   automaticamente consegue entrar.
-- **Exclusão não valida vínculos.** Excluir uma categoria que tem
-  produtos, ou um cliente que tem vendas, não é bloqueado e deixa
+- **Exclusão de registro em uso** (categoria com produtos, cliente com
+  vendas...) é recusada com **409** quando o banco impõe a chave
+  estrangeira (PostgreSQL). Em SQLite, que não impõe FK, ela passa e deixa
   registros órfãos.
 - **CPF e CNPJ não são validados** (nem formato, nem dígito verificador),
   e CPF duplicado é aceito — o que afeta a regra de limite por CPF.

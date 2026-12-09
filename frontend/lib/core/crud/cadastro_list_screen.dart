@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/api_exception.dart';
+import '../widgets/barra_pesquisa.dart';
 import 'cadastro_config.dart';
 import 'cadastro_form_screen.dart';
 import 'cadastro_service.dart';
@@ -18,26 +19,52 @@ class CadastroListScreen extends StatefulWidget {
 
 class _CadastroListScreenState extends State<CadastroListScreen> {
   late final CadastroService _service;
-  late Future<List<Map<String, dynamic>>> _futuro;
+  final _busca = TextEditingController();
+  // null = ainda não pesquisou: a lista só carrega ao apertar "Pesquisar".
+  Future<List<Map<String, dynamic>>>? _futuro;
 
   @override
   void initState() {
     super.initState();
     _service = CadastroService(widget.config);
-    _futuro = _service.listar();
   }
 
+  @override
+  void dispose() {
+    _busca.dispose();
+    super.dispose();
+  }
+
+  Future<List<Map<String, dynamic>>> _buscar() async {
+    final filtro = _busca.text;
+    final todos = await _service.listar();
+    return todos
+        .where((i) => contemTexto(filtro, [
+              widget.config.tituloDoItem(i),
+              widget.config.subtituloDoItem?.call(i),
+            ]))
+        .toList();
+  }
+
+  void _pesquisar() {
+    setState(() {
+      _futuro = _buscar();
+    });
+  }
+
+  /// Depois de salvar/excluir, refaz a pesquisa só se já houver uma.
   void _recarregar() {
-    setState(() => _futuro = _service.listar());
+    if (_futuro != null) _pesquisar();
   }
 
-  Future<void> _abrirFormulario() async {
-    final criado = await Navigator.of(context).push<bool>(
+  /// Sem [item] abre o formulário de criação; com [item], o de edição.
+  Future<void> _abrirFormulario({Map<String, dynamic>? item}) async {
+    final salvo = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => CadastroFormScreen(config: widget.config),
+        builder: (_) => CadastroFormScreen(config: widget.config, item: item),
       ),
     );
-    if (criado == true) _recarregar();
+    if (salvo == true) _recarregar();
   }
 
   Future<void> _excluir(Map<String, dynamic> item) async {
@@ -83,12 +110,25 @@ class _CadastroListScreenState extends State<CadastroListScreen> {
     final config = widget.config;
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _abrirFormulario,
+        onPressed: () => _abrirFormulario(),
         icon: const Icon(Icons.add),
         label: Text(config.novo),
       ),
-      body: RefreshIndicator(
-        onRefresh: () async => _recarregar(),
+      body: Column(
+        children: [
+          BarraPesquisa(controller: _busca, onPesquisar: _pesquisar),
+          Expanded(child: _resultado(config)),
+        ],
+      ),
+    );
+  }
+
+  Widget _resultado(CadastroConfig config) {
+    if (_futuro == null) {
+      return _mensagem('Use o botão Pesquisar para listar ${config.titulo.toLowerCase()}.');
+    }
+    return RefreshIndicator(
+        onRefresh: () async => _pesquisar(),
         child: FutureBuilder<List<Map<String, dynamic>>>(
           future: _futuro,
           builder: (context, snapshot) {
@@ -103,12 +143,12 @@ class _CadastroListScreenState extends State<CadastroListScreen> {
             }
             final itens = snapshot.data ?? [];
             if (itens.isEmpty) {
-              return _mensagem('Nenhum cadastro em ${config.titulo} ainda.');
+              return _mensagem('Nenhum resultado em ${config.titulo}.');
             }
             return ListView.separated(
               padding: const EdgeInsets.only(bottom: 88),
               itemCount: itens.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, i) {
                 final item = itens[i];
                 final subtitulo = config.subtituloDoItem?.call(item);
@@ -118,17 +158,27 @@ class _CadastroListScreenState extends State<CadastroListScreen> {
                   subtitle: subtitulo == null || subtitulo.isEmpty
                       ? null
                       : Text(subtitulo),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    tooltip: 'Excluir',
-                    onPressed: () => _excluir(item),
+                  onTap: () => _abrirFormulario(item: item),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined),
+                        tooltip: 'Editar',
+                        onPressed: () => _abrirFormulario(item: item),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: 'Excluir',
+                        onPressed: () => _excluir(item),
+                      ),
+                    ],
                   ),
                 );
               },
             );
           },
         ),
-      ),
-    );
+      );
   }
 }

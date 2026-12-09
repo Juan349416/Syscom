@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/widgets/barra_pesquisa.dart';
 import '../../core/widgets/estado_carga.dart';
 import '../auth/auth_provider.dart';
 import '../auth/auth_service.dart';
@@ -19,17 +20,33 @@ class UsuariosScreen extends StatefulWidget {
 
 class _UsuariosScreenState extends State<UsuariosScreen> {
   final _service = UsuarioService();
+  final _busca = TextEditingController();
+  // null = ainda não pesquisou: a lista só carrega ao apertar "Pesquisar".
   Future<List<Usuario>>? _futuro;
 
   @override
-  void initState() {
-    super.initState();
-    // só dispara a chamada se for admin (evita um 403 à toa)
-    final ehAdmin = context.read<AuthProvider>().usuario?.isAdmin ?? false;
-    if (ehAdmin) _futuro = _service.listar();
+  void dispose() {
+    _busca.dispose();
+    super.dispose();
   }
 
-  void _recarregar() => setState(() => _futuro = _service.listar());
+  Future<List<Usuario>> _buscar() async {
+    final filtro = _busca.text;
+    final todos = await _service.listar();
+    return todos
+        .where((u) => contemTexto(filtro, [u.nome, u.login, u.perfilRotulo]))
+        .toList();
+  }
+
+  void _pesquisar() {
+    setState(() {
+      _futuro = _buscar();
+    });
+  }
+
+  void _recarregar() {
+    if (_futuro != null) _pesquisar();
+  }
 
   Future<void> _novo() async {
     final criado = await Navigator.of(context).push<Usuario>(
@@ -47,7 +64,7 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
   @override
   Widget build(BuildContext context) {
     final ehAdmin = context.watch<AuthProvider>().usuario?.isAdmin ?? false;
-    if (!ehAdmin || _futuro == null) {
+    if (!ehAdmin) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
@@ -72,8 +89,26 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
         icon: const Icon(Icons.person_add_alt_1_outlined),
         label: const Text('Novo usuário'),
       ),
-      body: RefreshIndicator(
-        onRefresh: () async => _recarregar(),
+      body: Column(
+        children: [
+          BarraPesquisa(
+            controller: _busca,
+            onPesquisar: _pesquisar,
+            dica: 'Nome, login ou perfil (vazio lista tudo)',
+          ),
+          Expanded(child: _resultado()),
+        ],
+      ),
+    );
+  }
+
+  Widget _resultado() {
+    if (_futuro == null) {
+      return const MensagemVazia('Use o botão Pesquisar para listar os usuários.',
+          icone: Icons.search);
+    }
+    return RefreshIndicator(
+        onRefresh: () async => _pesquisar(),
         child: FutureBuilder<List<Usuario>>(
           future: _futuro,
           builder: (context, snapshot) {
@@ -86,13 +121,13 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
             }
             final usuarios = snapshot.data ?? [];
             if (usuarios.isEmpty) {
-              return const MensagemVazia('Nenhum usuário cadastrado.');
+              return const MensagemVazia('Nenhum usuário encontrado.');
             }
             return ListView.separated(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 88),
               itemCount: usuarios.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, i) {
                 final u = usuarios[i];
                 return ListTile(
@@ -106,7 +141,6 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
             );
           },
         ),
-      ),
-    );
+      );
   }
 }

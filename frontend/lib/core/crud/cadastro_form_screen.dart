@@ -4,11 +4,13 @@ import '../api/api_exception.dart';
 import 'cadastro_config.dart';
 import 'cadastro_service.dart';
 
-/// Formulário genérico de criação, montado a partir de [CadastroConfig.campos].
+/// Formulário genérico de criação e edição, montado a partir de
+/// [CadastroConfig.campos]. Se [item] for informado, edita esse registro (PUT).
 class CadastroFormScreen extends StatefulWidget {
   final CadastroConfig config;
+  final Map<String, dynamic>? item;
 
-  const CadastroFormScreen({super.key, required this.config});
+  const CadastroFormScreen({super.key, required this.config, this.item});
 
   @override
   State<CadastroFormScreen> createState() => _CadastroFormScreenState();
@@ -29,12 +31,13 @@ class _CadastroFormScreenState extends State<CadastroFormScreen> {
   void initState() {
     super.initState();
     _service = CadastroService(widget.config);
+    final item = widget.item;
     for (final campo in widget.config.campos) {
+      final inicial = item?[campo.chave]?.toString() ?? campo.valorInicial;
       if (campo.opcoes != null) {
-        _selecionados[campo.chave] = int.tryParse(campo.valorInicial);
+        _selecionados[campo.chave] = int.tryParse(inicial);
       } else {
-        _controllers[campo.chave] =
-            TextEditingController(text: campo.valorInicial);
+        _controllers[campo.chave] = TextEditingController(text: inicial);
       }
     }
   }
@@ -68,7 +71,13 @@ class _CadastroFormScreenState extends State<CadastroFormScreen> {
       _erro = null;
     });
     try {
-      await _service.criar(_montarCorpo());
+      final corpo = _montarCorpo();
+      final item = widget.item;
+      if (item == null) {
+        await _service.criar(corpo);
+      } else {
+        await _service.atualizar(item['id'] as int, corpo);
+      }
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       setState(() => _erro = e.message);
@@ -121,7 +130,11 @@ class _CadastroFormScreenState extends State<CadastroFormScreen> {
   Widget build(BuildContext context) {
     final config = widget.config;
     return Scaffold(
-      appBar: AppBar(title: Text(config.novo)),
+      appBar: AppBar(
+        title: Text(widget.item == null
+            ? config.novo
+            : 'Editar ${config.singular}'),
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Form(

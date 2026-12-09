@@ -116,7 +116,9 @@ class _RelatoriosScreenState extends State<RelatoriosScreen>
 
   void _recarregar() {
     final futuro = _buscar();
-    setState(() => _futuro = futuro);
+    setState(() {
+      _futuro = futuro;
+    });
     _aoConcluir(futuro);
   }
 
