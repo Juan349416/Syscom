@@ -90,7 +90,7 @@ def criar_app() -> FastAPI:
     # bloqueia o preflight OPTIONS e o app mostra "Failed to fetch".
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
+        allow_origin_regex=r"https://syscom-app.onrender.com?",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
